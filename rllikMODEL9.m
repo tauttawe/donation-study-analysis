@@ -1,0 +1,78 @@
+function [llik,data] = rllikMODEL9(params,data)
+    
+    % Calculates log-likelihoods for donation task
+    % using weighted strength and believability model.
+
+    % import parameters
+    tau = params(1); % starting CDF threshold value
+    sigma = params(2); % CDF stdev
+
+    %preallocate trial-by-trial simulation values
+    data.simResponse = zeros(1,length(data(end).AMOUNT_DISPLAYED)); 
+    data.actualintensity = zeros(1,length(data(end).AMOUNT_DISPLAYED)); 
+    data.pResponse = zeros(1,length(data(end).AMOUNT_DISPLAYED));
+    data.thiscdf = zeros(1,length(data(end).AMOUNT_DISPLAYED)); 
+    data.p = zeros(1,length(data(end).AMOUNT_DISPLAYED)); 
+    data.tau = zeros(1,length(data(end).AMOUNT_DISPLAYED));
+    data.sigma = zeros(1,length(data(end).AMOUNT_DISPLAYED));
+    % data.streak = zeros(1,length(data(end).AMOUNT_DISPLAYED));
+
+    for i = 1:length(data.AMOUNT_DISPLAYED)
+
+        % what objective intensity is being seen on this trial?
+        x = data.AMOUNT_DISPLAYED(i);
+        %y = data.streak(i);
+        y=1;
+
+        % Calculate STRENGTH
+        STRENGTH = x/100.0;
+
+        % Calculate BELIEVABILITY based on streak or percentage
+        BELIEVABILITY = y*(3.6 * exp(-0.03 * x) + 2.5) + (1-y)*((800/sqrt(8000*pi))*exp(-((x-35)^2)/8000));
+
+        % Calculate the score
+        p = STRENGTH *(BELIEVABILITY/7.0);
+        
+        % Normalize probability to [0, 1]
+        % p = min(max(p, 0), 1);
+
+        % define CDF
+        pResponse = normcdf(p,tau,sigma);
+        pResponse = max(eps(1),pResponse);
+        pResponse = min(1-eps(1),pResponse);
+
+        % make response based on current pResponse
+        coinflip = rand();
+        if coinflip < pResponse
+             simResponse = 1;
+        elseif coinflip > pResponse
+             simResponse = 0;
+        else
+             simResponse = randsample([0,1],1);
+        end
+
+        % record information from trial
+        data.simResponse(i) = simResponse;
+        data.actualintensity(i) = x;
+        data.p(i) = p;
+        data.pResponse(i) = pResponse;
+        data.tau(i) = tau;
+        data.sigma(i) = sigma;
+
+    end
+    
+    data.lliks = zeros(1,length(data.AMOUNT_DISPLAYED)); % initalize by-trial lliks
+    
+    % record llik for this trial
+    for i = 1:length(data.AMOUNT_DISPLAYED)
+        if data.donateDecision(i) == 1
+            data.lliks(i) = log(data.pResponse(i));
+        elseif data.donateDecision(i) == 0
+            data.lliks(i) = log((1-data.pResponse(i)));
+        end
+    end
+    
+    % get summed llik for participant
+    llik = sum(data.lliks);
+    
+end
